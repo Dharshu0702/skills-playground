@@ -12,9 +12,14 @@ function showMessage(text) {
 }
 
 async function loadBoard() {
-  const res = await fetch('/api/board');
-  board = await res.json();
-  render();
+  try {
+    const res = await fetch('/api/board');
+    if (!res.ok) throw new Error('The board could not be loaded.');
+    board = await res.json();
+    render();
+  } catch (err) {
+    showMessage(err.message);
+  }
 }
 
 // Save the whole Board in the background. On failure, show the problem and

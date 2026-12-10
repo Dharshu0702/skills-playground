@@ -136,3 +136,17 @@ test('validateBoard rejects things that are not a Board at all', () => {
     assert.equal(validateBoard(junk).ok, false);
   }
 });
+
+test('validateBoard rejects stored Cards that are missing Priority or Epic, or carry extra fields', () => {
+  const noPriority = boardWithTwoCards();
+  delete noPriority.cards['KAN-1'].priority;
+  assert.equal(validateBoard(noPriority).ok, false);
+
+  const noEpic = boardWithTwoCards();
+  delete noEpic.cards['KAN-1'].epic;
+  assert.equal(validateBoard(noEpic).ok, false);
+
+  const extra = boardWithTwoCards();
+  extra.cards['KAN-1'].colour = 'red';
+  assert.equal(validateBoard(extra).ok, false);
+});

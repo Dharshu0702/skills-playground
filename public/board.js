@@ -48,8 +48,6 @@ export function createCard(board, input) {
 
 // Check that a whole Board value is internally consistent.
 // Returns { ok: true } or { ok: false, error } with a message naming the problem.
-// Check that a whole Board value is internally consistent.
-// Returns { ok: true } or { ok: false, error } with a message naming the problem.
 export function validateBoard(board) {
   if (!board || typeof board !== 'object' || Array.isArray(board)) {
     return { ok: false, error: 'Board must be an object.' };
@@ -91,8 +89,16 @@ export function validateBoard(board) {
     if (!checked.ok) {
       return { ok: false, error: `Invalid card ${id}: ${checked.error}` };
     }
-    if (checked.card.title !== card.title || checked.card.epic !== (card.epic ?? '')) {
-      return { ok: false, error: `Card ${id} contains untrimmed text.` };
+    // A stored Card must already be in canonical form: exactly these three
+    // fields, trimmed, with nothing defaulted in on its behalf.
+    const canonical = Object.keys(card).sort().join(',') === 'epic,priority,title';
+    if (
+      !canonical ||
+      checked.card.title !== card.title ||
+      checked.card.epic !== card.epic ||
+      checked.card.priority !== card.priority
+    ) {
+      return { ok: false, error: `Card ${id} must have exactly a trimmed title, epic and priority.` };
     }
   }
 
