@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../server.js';
-import { emptyBoard, createCard } from '../public/board.js';
+import { emptyBoard, createCard, moveCard } from '../public/board.js';
 
 let dir;
 let file;
@@ -47,6 +47,24 @@ test('a Board that was PUT comes back from GET', async () => {
   assert.equal(saved.status, 200);
   const res = await fetch(`${base}/api/board`);
   assert.deepEqual(await res.json(), board);
+});
+
+test('a moved Card survives a round trip through PUT and GET, and a restart', async () => {
+  let base = await boot();
+  let { board } = createCard(emptyBoard(), { title: 'Travel', epic: 'Core', priority: 'Low' });
+  board = createCard(board, { title: 'Stay' }).board;
+  const moved = moveCard(board, 'KAN-1', 'In Review').board;
+  assert.equal((await put(base, moved)).status, 200);
+
+  let got = await (await fetch(`${base}/api/board`)).json();
+  assert.deepEqual(got, moved);
+  assert.deepEqual(got.columns['In Review'], ['KAN-1']);
+  assert.deepEqual(got.columns.Backlog, ['KAN-2']);
+
+  await running.close();
+  base = await boot();
+  got = await (await fetch(`${base}/api/board`)).json();
+  assert.deepEqual(got, moved);
 });
 
 test('a saved Board survives a server restart', async () => {

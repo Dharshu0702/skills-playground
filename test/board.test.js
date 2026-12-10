@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, emptyBoard, createCard, validateBoard } from '../public/board.js';
+import { COLUMNS, emptyBoard, createCard, moveCard, validateBoard } from '../public/board.js';
 
 test('a new Board has the five Columns in workflow order, all empty', () => {
   const board = emptyBoard();
@@ -149,4 +149,85 @@ test('validateBoard rejects stored Cards that are missing Priority or Epic, or c
   const extra = boardWithTwoCards();
   extra.cards['KAN-1'].colour = 'red';
   assert.equal(validateBoard(extra).ok, false);
+});
+
+// --- Move ---
+
+function boardWithCards(...titles) {
+  let board = emptyBoard();
+  for (const title of titles) board = createCard(board, { title, epic: 'E', priority: 'High' }).board;
+  return board;
+}
+
+test('a Card can be moved from any Column to any other, including backwards', () => {
+  for (const from of COLUMNS) {
+    for (const to of COLUMNS) {
+      if (from === to) continue;
+      let board = boardWithCards('A');
+      board = moveCard(board, 'KAN-1', from).board;
+      const result = moveCard(board, 'KAN-1', to);
+      assert.equal(result.ok, true, `${from} -> ${to}`);
+      assert.deepEqual(result.board.columns[to], ['KAN-1']);
+      assert.deepEqual(result.board.columns[from], []);
+      assert.equal(validateBoard(result.board).ok, true);
+    }
+  }
+});
+
+test('a moved Card goes to the bottom of the target Column', () => {
+  let board = boardWithCards('A', 'B', 'C');
+  board = moveCard(board, 'KAN-1', 'Done').board;
+  board = moveCard(board, 'KAN-2', 'Done').board;
+  assert.deepEqual(board.columns.Done, ['KAN-1', 'KAN-2']);
+  assert.deepEqual(board.columns.Backlog, ['KAN-3']);
+});
+
+test('a Move keeps the Card ID and attributes, and does not mutate the input Board', () => {
+  const before = boardWithCards('A');
+  const snapshot = structuredClone(before);
+  const result = moveCard(before, 'KAN-1', 'In Review');
+  assert.deepEqual(result.board.cards, before.cards);
+  assert.equal(result.board.nextId, before.nextId);
+  assert.deepEqual(before, snapshot);
+});
+
+test('choosing the Card\'s current Column changes nothing, even if it is not at the bottom', () => {
+  const board = boardWithCards('A', 'B', 'C');
+  const result = moveCard(board, 'KAN-1', 'Backlog');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.board, board);
+  assert.deepEqual(result.board.columns.Backlog, ['KAN-1', 'KAN-2', 'KAN-3']);
+});
+
+test('an explicit position inserts at that index, clamped to the Column\'s bounds', () => {
+  let board = boardWithCards('A', 'B', 'C', 'D');
+  board = moveCard(board, 'KAN-3', 'Done').board;
+  board = moveCard(board, 'KAN-4', 'Done').board;
+  assert.deepEqual(moveCard(board, 'KAN-1', 'Done', 1).board.columns.Done, ['KAN-3', 'KAN-1', 'KAN-4']);
+  assert.deepEqual(moveCard(board, 'KAN-1', 'Done', 0).board.columns.Done, ['KAN-1', 'KAN-3', 'KAN-4']);
+  assert.deepEqual(moveCard(board, 'KAN-1', 'Done', 99).board.columns.Done, ['KAN-3', 'KAN-4', 'KAN-1']);
+  assert.deepEqual(moveCard(board, 'KAN-1', 'Done', -5).board.columns.Done, ['KAN-1', 'KAN-3', 'KAN-4']);
+});
+
+test('an explicit position within the same Column reorders without losing or duplicating the Card', () => {
+  const board = boardWithCards('A', 'B', 'C');
+  const toTop = moveCard(board, 'KAN-3', 'Backlog', 0);
+  assert.deepEqual(toTop.board.columns.Backlog, ['KAN-3', 'KAN-1', 'KAN-2']);
+  const toEnd = moveCard(board, 'KAN-1', 'Backlog', 99);
+  assert.deepEqual(toEnd.board.columns.Backlog, ['KAN-2', 'KAN-3', 'KAN-1']);
+  assert.equal(validateBoard(toTop.board).ok, true);
+});
+
+test('moving an unknown Card, an unknown Column, or to a non-integer position is rejected', () => {
+  const board = boardWithCards('A');
+  for (const result of [
+    moveCard(board, 'KAN-9', 'Done'),
+    moveCard(board, 'KAN-1', 'Archive'),
+    moveCard(board, 'KAN-1', 'Done', 1.5),
+  ]) {
+    assert.equal(result.ok, false);
+    assert.equal(typeof result.error, 'string');
+    assert.equal(result.board, undefined);
+  }
+  assert.equal(moveCard(board, 'toString', 'Done').ok, false);
 });

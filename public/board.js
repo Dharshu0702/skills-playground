@@ -46,6 +46,63 @@ export function createCard(board, input) {
   };
 }
 
+// Move a Card to a Column, at `position` (an index in that Column's list).
+// When `position` is omitted the Card goes to the bottom.
+// Returns { ok: true, board } or { ok: false, error }. Never mutates `board`.
+export function moveCard(board, cardId, targetColumn, position) {
+  if (!COLUMNS.includes(targetColumn)) {
+    return { ok: false, error: `Unknown column: "${targetColumn}".` };
+  }
+  if (!board.cards || !Object.prototype.hasOwnProperty.call(board.cards, cardId)) {
+    return { ok: false, error: `Unknown Card ID: "${cardId}".` };
+  }
+
+  const sourceColumn = COLUMNS.find((col) => board.columns[col].includes(cardId));
+  if (!sourceColumn) {
+    return { ok: false, error: `Card "${cardId}" is not in any column.` };
+  }
+
+  // Same column with no explicit position is a no-op
+  if (sourceColumn === targetColumn && position === undefined) {
+    return { ok: true, board };
+  }
+
+  // Remove card from source column first (immutably)
+  const sourceWithoutCard = board.columns[sourceColumn].filter((id) => id !== cardId);
+  const baseTargetList =
+    sourceColumn === targetColumn ? sourceWithoutCard : [...board.columns[targetColumn]];
+
+  // Determine insertion index (default to bottom, clamp to [0, length])
+  let insertIndex = baseTargetList.length;
+  if (position !== undefined) {
+    if (!Number.isInteger(position)) {
+      return { ok: false, error: 'Position must be an integer.' };
+    }
+    insertIndex = Math.max(0, Math.min(position, baseTargetList.length));
+  }
+
+  const nextTargetList = [
+    ...baseTargetList.slice(0, insertIndex),
+    cardId,
+    ...baseTargetList.slice(insertIndex),
+  ];
+
+  const nextColumns = {
+    ...board.columns,
+    [sourceColumn]: sourceWithoutCard,
+    [targetColumn]: nextTargetList,
+  };
+
+  return {
+    ok: true,
+    board: {
+      ...board,
+      columns: nextColumns,
+    },
+  };
+}
+
+
 // Check that a whole Board value is internally consistent.
 // Returns { ok: true } or { ok: false, error } with a message naming the problem.
 export function validateBoard(board) {

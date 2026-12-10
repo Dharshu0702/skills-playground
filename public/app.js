@@ -1,4 +1,4 @@
-import { COLUMNS, createCard } from './board.js';
+import { COLUMNS, createCard, moveCard } from './board.js';
 
 const boardEl = document.querySelector('#board');
 const formEl = document.querySelector('#create-form');
@@ -38,7 +38,7 @@ async function save() {
   }
 }
 
-function cardElement(id, card) {
+function cardElement(id, card, currentColumn) {
   const el = document.createElement('article');
   el.className = 'card';
   el.dataset.id = id;
@@ -64,7 +64,26 @@ function cardElement(id, card) {
   priority.textContent = card.priority;
   meta.append(priority);
 
-  el.append(idEl, titleEl, meta);
+  const mover = document.createElement('select');
+  mover.className = 'move-to';
+  mover.setAttribute('aria-label', `Move ${id} to...`);
+  for (const name of COLUMNS) {
+    const option = new Option(name, name, false, name === currentColumn);
+    mover.append(option);
+  }
+  mover.addEventListener('change', () => {
+    const result = moveCard(board, id, mover.value);
+    if (!result.ok) {
+      mover.value = currentColumn;
+      return showMessage(result.error);
+    }
+    showMessage('');
+    board = result.board;
+    render();
+    save();
+  });
+
+  el.append(idEl, titleEl, meta, mover);
   return el;
 }
 
@@ -81,7 +100,7 @@ function render() {
 
     const list = document.createElement('div');
     list.className = 'cards';
-    for (const id of board.columns[name]) list.append(cardElement(id, board.cards[id]));
+    for (const id of board.columns[name]) list.append(cardElement(id, board.cards[id], name));
     column.append(list);
     boardEl.append(column);
   }
