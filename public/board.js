@@ -46,6 +46,46 @@ export function createCard(board, input) {
   };
 }
 
+// Change a Card's title, Epic and Priority, with the same trimming and checks as
+// creation. The Card ID, Column and position are untouched.
+export function editCard(board, cardId, input) {
+  if (!board.cards || !Object.prototype.hasOwnProperty.call(board.cards, cardId)) {
+    return { ok: false, error: `Unknown Card ID: "${cardId}".` };
+  }
+  const checked = normalizeCard(input);
+  if (!checked.ok) return checked;
+  return {
+    ok: true,
+    board: { ...board, cards: { ...board.cards, [cardId]: checked.card } },
+  };
+}
+
+// Remove a Card from the Board. Its Card ID is never reissued: `nextId` stays as is.
+// Returns { ok: true, board } or { ok: false, error }. Never mutates `board`.
+export function deleteCard(board, cardId) {
+  if (!board.cards || !Object.prototype.hasOwnProperty.call(board.cards, cardId)) {
+    return { ok: false, error: `Unknown Card ID: "${cardId}".` };
+  }
+
+  const { [cardId]: _removed, ...restCards } = board.cards;
+  const nextColumns = Object.fromEntries(
+    Object.entries(board.columns).map(([colName, ids]) => [
+      colName,
+      ids.filter((id) => id !== cardId),
+    ])
+  );
+
+  return {
+    ok: true,
+    board: {
+      nextId: board.nextId,
+      cards: restCards,
+      columns: nextColumns,
+    },
+  };
+}
+
+
 // Move a Card to a Column, at `position` (an index in that Column's list).
 // When `position` is omitted the Card goes to the bottom.
 // Returns { ok: true, board } or { ok: false, error }. Never mutates `board`.

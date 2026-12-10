@@ -1,4 +1,4 @@
-import { COLUMNS, createCard, moveCard } from './board.js';
+import { COLUMNS, PRIORITIES, MAX_TITLE, MAX_EPIC, createCard, editCard, deleteCard, moveCard } from './board.js';
 
 const boardEl = document.querySelector('#board');
 const formEl = document.querySelector('#create-form');
@@ -135,8 +135,105 @@ function cardElement(id, card, currentColumn) {
   moverText.textContent = 'Move to';
   moverLabel.append(moverText, mover);
 
-  el.append(idEl, titleEl, meta, moverLabel);
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+  const editBtn = document.createElement('button');
+  editBtn.type = 'button';
+  editBtn.textContent = 'Edit';
+  editBtn.setAttribute('aria-label', `Edit ${id}`);
+  editBtn.addEventListener('click', () => startEdit(el, id, card));
+  const deleteBtn = document.createElement('button');
+  deleteBtn.type = 'button';
+  deleteBtn.textContent = 'Delete';
+  deleteBtn.setAttribute('aria-label', `Delete ${id}`);
+  deleteBtn.addEventListener('click', () => startDelete(el, id, actions));
+  actions.append(editBtn, deleteBtn);
+
+  el.append(idEl, actions, titleEl, meta, moverLabel);
   return el;
+}
+
+function startDelete(el, id, actions) {
+  const confirm = document.createElement('div');
+  confirm.className = 'delete-confirm';
+  confirm.setAttribute('role', 'group');
+  confirm.setAttribute('aria-label', `Delete ${id}?`);
+  const question = document.createElement('span');
+  question.textContent = 'Delete?';
+  const yes = document.createElement('button');
+  yes.type = 'button';
+  yes.textContent = 'Yes';
+  const no = document.createElement('button');
+  no.type = 'button';
+  no.textContent = 'No';
+  yes.addEventListener('click', () => {
+    const result = deleteCard(board, id);
+    if (!result.ok) return showMessage(result.error);
+    showMessage('');
+    board = result.board;
+    render();
+    save();
+  });
+  no.addEventListener('click', () => {
+    confirm.remove();
+    actions.hidden = false;
+    actions.querySelector('button:last-child').focus();
+  });
+  confirm.append(question, yes, no);
+  actions.hidden = true;
+  actions.after(confirm);
+  no.focus();
+}
+
+// Replace the Card's content with an inline edit form.
+function startEdit(el, id, card) {
+  el.draggable = false;
+  const form = document.createElement('form');
+  form.className = 'edit-form';
+
+  const title = document.createElement('input');
+  title.name = 'title';
+  title.value = card.title;
+  title.maxLength = MAX_TITLE;
+  title.required = true;
+  title.setAttribute('aria-label', `Title of ${id}`);
+
+  const epic = document.createElement('input');
+  epic.name = 'epic';
+  epic.value = card.epic;
+  epic.maxLength = MAX_EPIC;
+  epic.placeholder = 'Epic (optional)';
+  epic.setAttribute('aria-label', `Epic of ${id}`);
+
+  const priority = document.createElement('select');
+  priority.name = 'priority';
+  priority.setAttribute('aria-label', `Priority of ${id}`);
+  for (const p of PRIORITIES) priority.append(new Option(p, p, false, p === card.priority));
+
+  const save_ = document.createElement('button');
+  save_.type = 'submit';
+  save_.textContent = 'Save';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', () => render());
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const result = editCard(board, id, { title: title.value, epic: epic.value, priority: priority.value });
+    if (!result.ok) return showMessage(result.error);
+    showMessage('');
+    board = result.board;
+    render();
+    save();
+  });
+  form.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') render();
+  });
+
+  form.append(title, epic, priority, save_, cancel);
+  el.replaceChildren(form);
+  title.focus();
 }
 
 function render() {

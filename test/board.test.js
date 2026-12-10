@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, emptyBoard, createCard, moveCard, validateBoard } from '../public/board.js';
+import { COLUMNS, emptyBoard, createCard, editCard, deleteCard, moveCard, validateBoard } from '../public/board.js';
 
 test('a new Board has the five Columns in workflow order, all empty', () => {
   const board = emptyBoard();
@@ -230,4 +230,54 @@ test('moving an unknown Card, an unknown Column, or to a non-integer position is
     assert.equal(result.board, undefined);
   }
   assert.equal(moveCard(board, 'toString', 'Done').ok, false);
+});
+
+test('editing a Card changes title, Epic and Priority, trimmed, and nothing else', () => {
+  let board = createCard(emptyBoard(), { title: 'A', epic: 'Core' }).board;
+  board = createCard(board, { title: 'B' }).board;
+  board = moveCard(board, 'KAN-1', 'In Progress').board;
+  const result = editCard(board, 'KAN-1', { title: '  New  ', epic: ' Auth ', priority: 'High' });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.board.cards['KAN-1'], { title: 'New', epic: 'Auth', priority: 'High' });
+  assert.deepEqual(result.board.columns, board.columns);
+  assert.equal(result.board.nextId, board.nextId);
+  assert.deepEqual(result.board.cards['KAN-2'], board.cards['KAN-2']);
+  assert.equal(validateBoard(result.board).ok, true);
+});
+
+test('clearing the Epic while editing leaves it empty', () => {
+  const board = createCard(emptyBoard(), { title: 'A', epic: 'Core' }).board;
+  const result = editCard(board, 'KAN-1', { title: 'A', epic: '', priority: 'Medium' });
+  assert.equal(result.board.cards['KAN-1'].epic, '');
+});
+
+test('editing validates like creation and leaves the Board unchanged on failure', () => {
+  const board = createCard(emptyBoard(), { title: 'A' }).board;
+  for (const input of [{ title: '  ' }, { title: 'x'.repeat(121) }, { title: 'x', epic: 'e'.repeat(41) }, { title: 'x', priority: 'Urgent' }]) {
+    assert.equal(editCard(board, 'KAN-1', input).ok, false);
+  }
+  assert.equal(editCard(board, 'KAN-9', { title: 'x' }).ok, false);
+  assert.equal(board.cards['KAN-1'].title, 'A');
+});
+
+test('deleting a Card removes it from its Column and the Board, without mutating the input', () => {
+  let board = createCard(emptyBoard(), { title: 'A' }).board;
+  board = createCard(board, { title: 'B' }).board;
+  board = moveCard(board, 'KAN-2', 'Done').board;
+  const result = deleteCard(board, 'KAN-2');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.board.columns.Done, []);
+  assert.deepEqual(result.board.columns.Backlog, ['KAN-1']);
+  assert.equal('KAN-2' in result.board.cards, false);
+  assert.equal(validateBoard(result.board).ok, true);
+  assert.deepEqual(board.columns.Done, ['KAN-2']);
+  assert.equal(deleteCard(board, 'KAN-9').ok, false);
+});
+
+test('a deleted Card ID is never reissued', () => {
+  let board = createCard(emptyBoard(), { title: 'A' }).board;
+  board = createCard(board, { title: 'B' }).board;
+  board = deleteCard(board, 'KAN-2').board;
+  board = createCard(board, { title: 'C' }).board;
+  assert.deepEqual(board.columns.Backlog, ['KAN-1', 'KAN-3']);
 });
