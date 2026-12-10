@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #f4f5f7; color: #172b4d; }
+header { padding: 1rem 1.5rem 0; }
+h1 { margin: 0 0 .75rem; font-size: 1.4rem; }
+#create-form { display: flex; gap: .5rem; flex-wrap: wrap; }
+#create-form input[name="title"] { flex: 1 1 18rem; }
+input, select, button { font: inherit; padding: .4rem .6rem; border: 1px solid #c1c7d0; border-radius: 4px; }
+button { background: #0052cc; color: #fff; border-color: #0052cc; cursor: pointer; }
+#message { margin: .5rem 0 0; padding: .4rem .6rem; background: #ffebe6; border: 1px solid #de350b; border-radius: 4px; }
+#board { display: grid; grid-template-columns: repeat(5, minmax(14rem, 1fr)); gap: .75rem; padding: 1rem 1.5rem; overflow-x: auto; }
+.column { background: #ebecf0; border-radius: 6px; padding: .5rem; min-height: 12rem; }
+.column h2 { margin: 0 0 .5rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #5e6c84; }
+.cards { display: flex; flex-direction: column; gap: .5rem; }
+.card { background: #fff; border-radius: 4px; padding: .5rem .6rem; box-shadow: 0 1px 1px rgba(9,30,66,.25); }
+.card-id { font-size: .75rem; color: #5e6c84; }
+.card-title { margin: .2rem 0 .4rem; word-break: break-word; }
+.card-meta { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; font-size: .75rem; }
+.epic { background: #dfe1e6; border-radius: 3px; padding: .1rem .4rem; }
+.priority { border-radius: 3px; padding: .1rem .4rem; font-weight: 600; }
+.priority-low { background: #e3fcef; color: #006644; }
+.priority-medium { background: #fff0b3; color: #7a5b00; }
+.priority-high { background: #ffebe6; color: #bf2600; }

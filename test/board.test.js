@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { COLUMNS, emptyBoard, createCard, validateBoard } from '../public/board.js';
+
+test('a new Board has the five Columns in workflow order, all empty', () => {
+  const board = emptyBoard();
+  assert.deepEqual(Object.keys(board.columns), [
+    'Backlog',
+    'Selected for Development',
+    'In Progress',
+    'In Review',
+    'Done',
+  ]);
+  assert.deepEqual(COLUMNS, Object.keys(board.columns));
+  for (const ids of Object.values(board.columns)) assert.deepEqual(ids, []);
+});
+
+test('creating a Card puts it at the bottom of Backlog with Priority Medium and the first Card ID', () => {
+  const first = createCard(emptyBoard(), { title: 'Write spec' });
+  assert.equal(first.ok, true);
+  assert.deepEqual(first.board.columns.Backlog, ['KAN-1']);
+  assert.deepEqual(first.board.cards['KAN-1'], { title: 'Write spec', epic: '', priority: 'Medium' });
+
+  const second = createCard(first.board, { title: 'Build it', epic: 'Core', priority: 'High' });
+  assert.deepEqual(second.board.columns.Backlog, ['KAN-1', 'KAN-2']);
+  assert.deepEqual(second.board.cards['KAN-2'], { title: 'Build it', epic: 'Core', priority: 'High' });
+});
+
+test('title and Epic are trimmed before being stored', () => {
+  const result = createCard(emptyBoard(), { title: '  Fix login  ', epic: ' Auth ' });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.board.cards['KAN-1'], { title: 'Fix login', epic: 'Auth', priority: 'Medium' });
+});
+
+test('an empty or whitespace-only title is rejected and the Board is unchanged', () => {
+  for (const title of ['', '   ', undefined]) {
+    const result = createCard(emptyBoard(), { title });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /title/i);
+    assert.equal(result.board, undefined);
+  }
+});
+
+test('a title over 120 characters is rejected, exactly 120 is accepted', () => {
+  assert.equal(createCard(emptyBoard(), { title: 'a'.repeat(121) }).ok, false);
+  assert.equal(createCard(emptyBoard(), { title: 'a'.repeat(120) }).ok, true);
+});
+
+test('an Epic over 40 characters is rejected, exactly 40 is accepted, empty is allowed', () => {
+  assert.equal(createCard(emptyBoard(), { title: 'x', epic: 'e'.repeat(41) }).ok, false);
+  assert.equal(createCard(emptyBoard(), { title: 'x', epic: 'e'.repeat(40) }).ok, true);
+  assert.equal(createCard(emptyBoard(), { title: 'x', epic: '' }).ok, true);
+});
+
+test('Priority must be Low, Medium or High', () => {
+  for (const priority of ['Low', 'Medium', 'High']) {
+    assert.equal(createCard(emptyBoard(), { title: 'x', priority }).ok, true);
+  }
+  for (const priority of ['Urgent', 'low', '', 3]) {
+    const result = createCard(emptyBoard(), { title: 'x', priority });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /priority/i);
+  }
+});
+
+// --- validateBoard ---
+
+function boardWithTwoCards() {
+  let board = emptyBoard();
+  board = createCard(board, { title: 'One' }).board;
+  board = createCard(board, { title: 'Two', epic: 'Core', priority: 'High' }).board;
+  return board;
+}
+
+test('validateBoard accepts an empty Board and a Board built through the module', () => {
+  assert.equal(validateBoard(emptyBoard()).ok, true);
+  assert.equal(validateBoard(boardWithTwoCards()).ok, true);
+});
+
+test('validateBoard rejects a Card that appears in two Columns', () => {
+  const board = boardWithTwoCards();
+  board.columns['In Progress'] = ['KAN-1'];
+  assert.equal(validateBoard(board).ok, false);
+});
+
+test('validateBoard rejects a Card ID that appears twice in the same Column', () => {
+  const board = boardWithTwoCards();
+  board.columns.Backlog = ['KAN-1', 'KAN-1', 'KAN-2'];
+  assert.equal(validateBoard(board).ok, false);
+});
+
+test('validateBoard rejects a Column listing an ID that has no Card', () => {
+  const board = boardWithTwoCards();
+  board.columns.Done = ['KAN-99'];
+  assert.equal(validateBoard(board).ok, false);
+});
+
+test('validateBoard rejects a Card that sits in no Column', () => {
+  const board = boardWithTwoCards();
+  board.columns.Backlog = ['KAN-1'];
+  assert.equal(validateBoard(board).ok, false);
+});
+
+test('validateBoard rejects an unknown, missing or reordered Column', () => {
+  const extra = boardWithTwoCards();
+  extra.columns.Archive = [];
+  assert.equal(validateBoard(extra).ok, false);
+
+  const missing = boardWithTwoCards();
+  delete missing.columns.Done;
+  assert.equal(validateBoard(missing).ok, false);
+
+  const reordered = boardWithTwoCards();
+  reordered.columns = Object.fromEntries(Object.entries(reordered.columns).reverse());
+  assert.equal(validateBoard(reordered).ok, false);
+});
+
+test('validateBoard rejects Cards with a bad title or Priority', () => {
+  const noTitle = boardWithTwoCards();
+  noTitle.cards['KAN-1'].title = '  ';
+  assert.equal(validateBoard(noTitle).ok, false);
+
+  const badPriority = boardWithTwoCards();
+  badPriority.cards['KAN-2'].priority = 'Urgent';
+  assert.equal(validateBoard(badPriority).ok, false);
+});
+
+test('validateBoard rejects a counter that would reissue an existing Card ID', () => {
+  const board = boardWithTwoCards();
+  board.nextId = 2;
+  assert.equal(validateBoard(board).ok, false);
+});
+
+test('validateBoard rejects things that are not a Board at all', () => {
+  for (const junk of [null, undefined, 'board', 42, [], {}, { nextId: 1 }]) {
+    assert.equal(validateBoard(junk).ok, false);
+  }
+});

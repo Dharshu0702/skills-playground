@@ -1,0 +1,132 @@
+// Board rules: pure functions, no I/O. Shared by the server and the browser.
+
+export const COLUMNS = ['Backlog', 'Selected for Development', 'In Progress', 'In Review', 'Done'];
+
+export const PRIORITIES = ['Low', 'Medium', 'High'];
+export const MAX_TITLE = 120;
+export const MAX_EPIC = 40;
+
+// Trim and check the user-editable attributes of a Card.
+// Returns { ok: true, card } or { ok: false, error }.
+function normalizeCard(input) {
+  const title = typeof input.title === 'string' ? input.title.trim() : '';
+  if (title === '') return { ok: false, error: 'A title is required.' };
+  if (title.length > MAX_TITLE) return { ok: false, error: `The title must be at most ${MAX_TITLE} characters.` };
+
+  const epic = typeof (input.epic ?? '') === 'string' ? (input.epic ?? '').trim() : null;
+  if (epic === null) return { ok: false, error: 'The Epic must be text.' };
+  if (epic.length > MAX_EPIC) return { ok: false, error: `The Epic must be at most ${MAX_EPIC} characters.` };
+
+  const priority = input.priority ?? 'Medium';
+  if (!PRIORITIES.includes(priority)) return { ok: false, error: 'The Priority must be Low, Medium or High.' };
+
+  return { ok: true, card: { title, epic, priority } };
+}
+
+export function emptyBoard() {
+  return {
+    nextId: 1,
+    cards: {},
+    columns: Object.fromEntries(COLUMNS.map((name) => [name, []])),
+  };
+}
+
+export function createCard(board, input) {
+  const checked = normalizeCard(input);
+  if (!checked.ok) return checked;
+  const id = `KAN-${board.nextId}`;
+  const card = checked.card;
+  return {
+    ok: true,
+    board: {
+      nextId: board.nextId + 1,
+      cards: { ...board.cards, [id]: card },
+      columns: { ...board.columns, Backlog: [...board.columns.Backlog, id] },
+    },
+  };
+}
+
+// Check that a whole Board value is internally consistent.
+// Returns { ok: true } or { ok: false, error } with a message naming the problem.
+// Check that a whole Board value is internally consistent.
+// Returns { ok: true } or { ok: false, error } with a message naming the problem.
+export function validateBoard(board) {
+  if (!board || typeof board !== 'object' || Array.isArray(board)) {
+    return { ok: false, error: 'Board must be an object.' };
+  }
+  if (!Number.isInteger(board.nextId) || board.nextId < 1) {
+    return { ok: false, error: 'nextId must be a positive integer.' };
+  }
+  if (!board.columns || typeof board.columns !== 'object' || Array.isArray(board.columns)) {
+    return { ok: false, error: 'Board columns must be an object.' };
+  }
+  if (!board.cards || typeof board.cards !== 'object' || Array.isArray(board.cards)) {
+    return { ok: false, error: 'Board cards must be an object.' };
+  }
+
+  // Columns must match COLUMNS in exact order
+  const actualColumns = Object.keys(board.columns);
+  if (
+    actualColumns.length !== COLUMNS.length ||
+    !COLUMNS.every((col, idx) => actualColumns[idx] === col)
+  ) {
+    return { ok: false, error: 'Columns must match the fixed columns in exact order.' };
+  }
+
+  // Validate every Card in board.cards and find highest KAN-<n>
+  let maxIdNum = 0;
+  for (const [id, card] of Object.entries(board.cards)) {
+    const match = /^KAN-([1-9]\d*)$/.exec(id);
+    if (!match) {
+      return { ok: false, error: `Invalid Card ID format: ${id}.` };
+    }
+    const num = Number(match[1]);
+    if (num > maxIdNum) maxIdNum = num;
+
+    if (!card || typeof card !== 'object' || Array.isArray(card)) {
+      return { ok: false, error: `Card ${id} must be an object.` };
+    }
+
+    const checked = normalizeCard(card);
+    if (!checked.ok) {
+      return { ok: false, error: `Invalid card ${id}: ${checked.error}` };
+    }
+    if (checked.card.title !== card.title || checked.card.epic !== (card.epic ?? '')) {
+      return { ok: false, error: `Card ${id} contains untrimmed text.` };
+    }
+  }
+
+  if (board.nextId <= maxIdNum) {
+    return {
+      ok: false,
+      error: `nextId (${board.nextId}) must be greater than highest Card ID (KAN-${maxIdNum}).`,
+    };
+  }
+
+  // Cross-reference columns <-> cards (no missing cards, no duplicates, no orphans)
+  const seenInColumns = new Set();
+  for (const colName of COLUMNS) {
+    const list = board.columns[colName];
+    if (!Array.isArray(list)) {
+      return { ok: false, error: `Column "${colName}" must be an array.` };
+    }
+    for (const cardId of list) {
+      if (typeof cardId !== 'string' || !Object.prototype.hasOwnProperty.call(board.cards, cardId)) {
+        return { ok: false, error: `Column "${colName}" references missing card "${cardId}".` };
+      }
+      if (seenInColumns.has(cardId)) {
+        return { ok: false, error: `Card "${cardId}" appears in multiple columns or twice in one.` };
+      }
+      seenInColumns.add(cardId);
+    }
+  }
+
+  for (const cardId of Object.keys(board.cards)) {
+    if (!seenInColumns.has(cardId)) {
+      return { ok: false, error: `Card "${cardId}" is not in any column.` };
+    }
+  }
+
+  return { ok: true };
+}
+
