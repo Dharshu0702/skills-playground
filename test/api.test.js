@@ -103,3 +103,23 @@ test('files outside the page folder are not served', async () => {
   const res = await fetch(`${base}/..%2Fpackage.json`);
   assert.equal(res.status, 404);
 });
+
+test('GET / returns the page as HTML text, not a serialized Buffer', async () => {
+  const base = await boot();
+  const res = await fetch(`${base}/`);
+  assert.match(res.headers.get('content-type'), /^text\/html/);
+  const body = await res.text();
+  assert.match(body, /^<!DOCTYPE html>/i);
+  assert.doesNotMatch(body, /"type"\s*:\s*"Buffer"/);
+});
+
+test('scripts and styles are served as their real text, with the right content type', async () => {
+  const base = await boot();
+  const js = await fetch(`${base}/board.js`);
+  assert.match(js.headers.get('content-type'), /^text\/javascript/);
+  assert.match(await js.text(), /export function createCard/);
+
+  const css = await fetch(`${base}/style.css`);
+  assert.match(css.headers.get('content-type'), /^text\/css/);
+  assert.match(await css.text(), /\.column\b/);
+});
