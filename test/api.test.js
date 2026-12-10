@@ -182,3 +182,29 @@ test('a failed save returns 500 and leaves the stored Board as it was', async ()
   await writeFile(file, before);
   assert.deepEqual(await (await fetch(`${base}/api/board`)).json(), good);
 });
+
+test('an old-format board.json loads with empty Descriptions and is rewritten in the new shape on the next save', async () => {
+  const old = {
+    nextId: 2,
+    cards: { 'KAN-1': { title: 'Old', epic: '', priority: 'Medium' } },
+    columns: { ...emptyBoard().columns, Backlog: ['KAN-1'] },
+  };
+  await writeFile(file, JSON.stringify(old));
+  const base = await boot();
+  const got = await (await fetch(`${base}/api/board`)).json();
+  assert.equal(got.cards['KAN-1'].description, '');
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).cards['KAN-1'].description, undefined);
+
+  const { board } = createCard(got, { title: 'New', description: 'Persist me' });
+  assert.equal((await put(base, board)).status, 200);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).cards['KAN-1'].description, '');
+});
+
+test('a Description survives a server restart', async () => {
+  let base = await boot();
+  const { board } = createCard(emptyBoard(), { title: 'A', description: 'multi\nline <b>text</b>' });
+  await put(base, board);
+  await running.close();
+  base = await boot();
+  assert.deepEqual(await (await fetch(`${base}/api/board`)).json(), board);
+});

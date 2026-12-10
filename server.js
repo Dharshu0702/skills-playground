@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { emptyBoard, validateBoard } from './public/board.js';
+import { emptyBoard, upgradeBoard, validateBoard } from './public/board.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(ROOT, 'public');
@@ -28,7 +28,9 @@ async function loadBoard(dataFile) {
   }
   let board;
   try {
-    board = JSON.parse(text);
+    // Boards saved before Descriptions existed are upgraded in memory; the file
+    // itself is only rewritten by the next save.
+    board = upgradeBoard(JSON.parse(text));
   } catch (err) {
     throw new Error(`${dataFile} is not valid JSON: ${err.message}`);
   }

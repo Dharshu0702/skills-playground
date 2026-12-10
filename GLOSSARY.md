@@ -13,7 +13,7 @@ One of five fixed, ordered stages a **Card** can sit in: Backlog, Selected for D
 _Avoid_: Lane, list, status (as a separate field)
 
 **Card**:
-A single issue on the **Board**, with a **Card ID**, a title, an **Epic** (optional) and a **Priority**. A **Card** sits in exactly one **Column**, and its status is that **Column**'s name.
+A single issue on the **Board**, with a **Card ID**, a title, an **Epic** (optional), a **Priority** and a **Description** (optional). A **Card** sits in exactly one **Column**, and its status is that **Column**'s name.
 _Avoid_: Issue, ticket, task
 
 **Card ID**:
@@ -23,6 +23,10 @@ _Avoid_: Key, number
 **Epic**:
 A free-text label grouping related **Cards** under a larger theme. Optional on a **Card**; not an entity of its own.
 _Avoid_: Theme, initiative, project
+
+**Description**:
+Optional free text of up to 1,000 characters on a **Card**, for the detail that does not fit in the title. Shown as plain text with its line breaks kept; never interpreted as HTML. Empty when not set.
+_Avoid_: Notes, body, details
 
 **Priority**:
 How urgent a **Card** is: Low, Medium or High. New **Cards** default to Medium. It is shown on the **Card** but does not decide its position in a **Column**.

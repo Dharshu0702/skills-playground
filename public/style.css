@@ -48,3 +48,7 @@ header { max-width: 100%; }
 .edit-form { display: flex; flex-direction: column; gap: .4rem; }
 .edit-form input, .edit-form select { font-size: .8rem; padding: .25rem .4rem; }
 .edit-form button { align-self: flex-start; }
+
+.card-description { margin: 0 0 .4rem; font-size: .8rem; color: #42526e; white-space: pre-wrap; word-break: break-word; }
+#create-form textarea { flex: 1 1 100%; font: inherit; padding: .4rem .6rem; border: 1px solid #c1c7d0; border-radius: 4px; resize: vertical; }
+.edit-form textarea { font: inherit; font-size: .8rem; padding: .25rem .4rem; resize: vertical; }

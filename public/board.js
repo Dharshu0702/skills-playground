@@ -5,6 +5,7 @@ export const COLUMNS = ['Backlog', 'Selected for Development', 'In Progress', 'I
 export const PRIORITIES = ['Low', 'Medium', 'High'];
 export const MAX_TITLE = 120;
 export const MAX_EPIC = 40;
+export const MAX_DESCRIPTION = 1000;
 
 // Trim and check the user-editable attributes of a Card.
 // Returns { ok: true, card } or { ok: false, error }.
@@ -20,7 +21,31 @@ function normalizeCard(input) {
   const priority = input.priority ?? 'Medium';
   if (!PRIORITIES.includes(priority)) return { ok: false, error: 'The Priority must be Low, Medium or High.' };
 
-  return { ok: true, card: { title, epic, priority } };
+  const description = typeof (input.description ?? '') === 'string' ? (input.description ?? '').trim() : null;
+  if (description === null) return { ok: false, error: 'The Description must be text.' };
+  if (description.length > MAX_DESCRIPTION) {
+    return { ok: false, error: `The Description must be at most ${MAX_DESCRIPTION} characters.` };
+  }
+
+  return { ok: true, card: { title, epic, priority, description } };
+}
+
+// Bring a Board saved by an older version up to the current Card shape: Cards
+// with no Description get ''. Returns a new Board; never mutates the input, and
+// leaves anything that is not a Board-like object for validateBoard to reject.
+export function upgradeBoard(board) {
+  if (!board || typeof board !== 'object' || !board.cards || typeof board.cards !== 'object' || Array.isArray(board.cards)) {
+    return board;
+  }
+  const cards = Object.fromEntries(
+    Object.entries(board.cards).map(([id, card]) => [
+      id,
+      card && typeof card === 'object' && !Array.isArray(card) && !('description' in card)
+        ? { ...card, description: '' }
+        : card,
+    ])
+  );
+  return { ...board, cards };
 }
 
 export function emptyBoard() {
@@ -46,13 +71,15 @@ export function createCard(board, input) {
   };
 }
 
-// Change a Card's title, Epic and Priority, with the same trimming and checks as
-// creation. The Card ID, Column and position are untouched.
+// Change a Card's title, Epic, Priority and Description, with the same trimming
+// and checks as creation. A Description left out of `input` is kept as it was;
+// pass '' to clear it. The Card ID, Column and position are untouched.
 export function editCard(board, cardId, input) {
   if (!board.cards || !Object.prototype.hasOwnProperty.call(board.cards, cardId)) {
     return { ok: false, error: `Unknown Card ID: "${cardId}".` };
   }
-  const checked = normalizeCard(input);
+  const kept = input.description === undefined ? { description: board.cards[cardId].description ?? '' } : {};
+  const checked = normalizeCard({ ...input, ...kept });
   if (!checked.ok) return checked;
   return {
     ok: true,
@@ -186,16 +213,17 @@ export function validateBoard(board) {
     if (!checked.ok) {
       return { ok: false, error: `Invalid card ${id}: ${checked.error}` };
     }
-    // A stored Card must already be in canonical form: exactly these three
+    // A stored Card must already be in canonical form: exactly these four
     // fields, trimmed, with nothing defaulted in on its behalf.
-    const canonical = Object.keys(card).sort().join(',') === 'epic,priority,title';
+    const canonical = Object.keys(card).sort().join(',') === 'description,epic,priority,title';
     if (
       !canonical ||
       checked.card.title !== card.title ||
       checked.card.epic !== card.epic ||
-      checked.card.priority !== card.priority
+      checked.card.priority !== card.priority ||
+      checked.card.description !== card.description
     ) {
-      return { ok: false, error: `Card ${id} must have exactly a trimmed title, epic and priority.` };
+      return { ok: false, error: `Card ${id} must have exactly a trimmed title, epic, priority and description.` };
     }
   }
 

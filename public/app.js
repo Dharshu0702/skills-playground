@@ -1,4 +1,4 @@
-import { COLUMNS, PRIORITIES, MAX_TITLE, MAX_EPIC, createCard, editCard, deleteCard, moveCard } from './board.js';
+import { COLUMNS, PRIORITIES, MAX_TITLE, MAX_EPIC, MAX_DESCRIPTION, createCard, editCard, deleteCard, moveCard } from './board.js';
 
 const boardEl = document.querySelector('#board');
 const formEl = document.querySelector('#create-form');
@@ -149,7 +149,15 @@ function cardElement(id, card, currentColumn) {
   deleteBtn.addEventListener('click', () => startDelete(el, id, actions));
   actions.append(editBtn, deleteBtn);
 
-  el.append(idEl, actions, titleEl, meta, moverLabel);
+  el.append(idEl, actions, titleEl);
+  if (card.description) {
+    // textContent, never innerHTML; CSS keeps the line breaks.
+    const descriptionEl = document.createElement('p');
+    descriptionEl.className = 'card-description';
+    descriptionEl.textContent = card.description;
+    el.append(descriptionEl);
+  }
+  el.append(meta, moverLabel);
   return el;
 }
 
@@ -210,6 +218,14 @@ function startEdit(el, id, card) {
   priority.setAttribute('aria-label', `Priority of ${id}`);
   for (const p of PRIORITIES) priority.append(new Option(p, p, false, p === card.priority));
 
+  const description = document.createElement('textarea');
+  description.name = 'description';
+  description.value = card.description;
+  description.maxLength = MAX_DESCRIPTION;
+  description.rows = 3;
+  description.placeholder = 'Description (optional)';
+  description.setAttribute('aria-label', `Description of ${id}`);
+
   const save_ = document.createElement('button');
   save_.type = 'submit';
   save_.textContent = 'Save';
@@ -220,7 +236,7 @@ function startEdit(el, id, card) {
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const result = editCard(board, id, { title: title.value, epic: epic.value, priority: priority.value });
+    const result = editCard(board, id, { title: title.value, epic: epic.value, priority: priority.value, description: description.value });
     if (!result.ok) return showMessage(result.error);
     showMessage('');
     board = result.board;
@@ -231,7 +247,7 @@ function startEdit(el, id, card) {
     if (event.key === 'Escape') render();
   });
 
-  form.append(title, epic, priority, save_, cancel);
+  form.append(title, epic, priority, description, save_, cancel);
   el.replaceChildren(form);
   title.focus();
 }
@@ -299,6 +315,7 @@ formEl.addEventListener('submit', (event) => {
     title: data.get('title'),
     epic: data.get('epic'),
     priority: data.get('priority'),
+    description: data.get('description'),
   });
   if (!result.ok) return showMessage(result.error);
   showMessage('');

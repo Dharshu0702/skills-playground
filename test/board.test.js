@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, emptyBoard, createCard, editCard, deleteCard, moveCard, validateBoard } from '../public/board.js';
+import { COLUMNS, emptyBoard, upgradeBoard, createCard, editCard, deleteCard, moveCard, validateBoard } from '../public/board.js';
 
 test('a new Board has the five Columns in workflow order, all empty', () => {
   const board = emptyBoard();
@@ -19,17 +19,17 @@ test('creating a Card puts it at the bottom of Backlog with Priority Medium and 
   const first = createCard(emptyBoard(), { title: 'Write spec' });
   assert.equal(first.ok, true);
   assert.deepEqual(first.board.columns.Backlog, ['KAN-1']);
-  assert.deepEqual(first.board.cards['KAN-1'], { title: 'Write spec', epic: '', priority: 'Medium' });
+  assert.deepEqual(first.board.cards['KAN-1'], { title: 'Write spec', epic: '', priority: 'Medium', description: '' });
 
   const second = createCard(first.board, { title: 'Build it', epic: 'Core', priority: 'High' });
   assert.deepEqual(second.board.columns.Backlog, ['KAN-1', 'KAN-2']);
-  assert.deepEqual(second.board.cards['KAN-2'], { title: 'Build it', epic: 'Core', priority: 'High' });
+  assert.deepEqual(second.board.cards['KAN-2'], { title: 'Build it', epic: 'Core', priority: 'High', description: '' });
 });
 
 test('title and Epic are trimmed before being stored', () => {
   const result = createCard(emptyBoard(), { title: '  Fix login  ', epic: ' Auth ' });
   assert.equal(result.ok, true);
-  assert.deepEqual(result.board.cards['KAN-1'], { title: 'Fix login', epic: 'Auth', priority: 'Medium' });
+  assert.deepEqual(result.board.cards['KAN-1'], { title: 'Fix login', epic: 'Auth', priority: 'Medium', description: '' });
 });
 
 test('an empty or whitespace-only title is rejected and the Board is unchanged', () => {
@@ -238,7 +238,7 @@ test('editing a Card changes title, Epic and Priority, trimmed, and nothing else
   board = moveCard(board, 'KAN-1', 'In Progress').board;
   const result = editCard(board, 'KAN-1', { title: '  New  ', epic: ' Auth ', priority: 'High' });
   assert.equal(result.ok, true);
-  assert.deepEqual(result.board.cards['KAN-1'], { title: 'New', epic: 'Auth', priority: 'High' });
+  assert.deepEqual(result.board.cards['KAN-1'], { title: 'New', epic: 'Auth', priority: 'High', description: '' });
   assert.deepEqual(result.board.columns, board.columns);
   assert.equal(result.board.nextId, board.nextId);
   assert.deepEqual(result.board.cards['KAN-2'], board.cards['KAN-2']);
@@ -280,4 +280,76 @@ test('a deleted Card ID is never reissued', () => {
   board = deleteCard(board, 'KAN-2').board;
   board = createCard(board, { title: 'C' }).board;
   assert.deepEqual(board.columns.Backlog, ['KAN-1', 'KAN-3']);
+});
+
+test('a Card can be created with a Description, which is trimmed and keeps its line breaks', () => {
+  const result = createCard(emptyBoard(), { title: 'A', description: '  line one\nline two  ' });
+  assert.equal(result.ok, true);
+  assert.equal(result.board.cards['KAN-1'].description, 'line one\nline two');
+});
+
+test('a missing or empty Description is stored as an empty string', () => {
+  assert.equal(createCard(emptyBoard(), { title: 'A' }).board.cards['KAN-1'].description, '');
+  assert.equal(createCard(emptyBoard(), { title: 'A', description: '   ' }).board.cards['KAN-1'].description, '');
+});
+
+test('a Description of exactly 1,000 characters is accepted and 1,001 is rejected', () => {
+  assert.equal(createCard(emptyBoard(), { title: 'A', description: 'd'.repeat(1000) }).ok, true);
+  const tooLong = createCard(emptyBoard(), { title: 'A', description: 'd'.repeat(1001) });
+  assert.equal(tooLong.ok, false);
+  assert.match(tooLong.error, /Description/);
+});
+
+test('a Description that is not text is rejected with a clear error', () => {
+  for (const description of [42, true, ['x'], { a: 1 }]) {
+    const result = createCard(emptyBoard(), { title: 'A', description });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Description must be text/);
+  }
+});
+
+test('editing a Card changes its Description, and an empty one clears it', () => {
+  let board = createCard(emptyBoard(), { title: 'A', description: 'first' }).board;
+  board = editCard(board, 'KAN-1', { title: 'A', epic: '', priority: 'Medium', description: ' second ' }).board;
+  assert.equal(board.cards['KAN-1'].description, 'second');
+  board = editCard(board, 'KAN-1', { title: 'A', epic: '', priority: 'Medium', description: '' }).board;
+  assert.equal(board.cards['KAN-1'].description, '');
+});
+
+test('editing without a Description keeps it, and moving a Card never alters it', () => {
+  let board = createCard(emptyBoard(), { title: 'A', description: 'keep me' }).board;
+  board = editCard(board, 'KAN-1', { title: 'B', epic: 'E', priority: 'High' }).board;
+  assert.equal(board.cards['KAN-1'].description, 'keep me');
+  board = moveCard(board, 'KAN-1', 'Done', 0).board;
+  assert.equal(board.cards['KAN-1'].description, 'keep me');
+  assert.equal(editCard(board, 'KAN-1', { title: 'B', description: 'x'.repeat(1001) }).ok, false);
+});
+
+test('a Board with Descriptions is valid; a stored Card with extra or untrimmed fields is not', () => {
+  const board = createCard(emptyBoard(), { title: 'A', description: 'hello' }).board;
+  assert.deepEqual(validateBoard(board), { ok: true });
+  const untrimmed = structuredClone(board);
+  untrimmed.cards['KAN-1'].description = ' hello ';
+  assert.equal(validateBoard(untrimmed).ok, false);
+  const missing = structuredClone(board);
+  delete missing.cards['KAN-1'].description;
+  assert.equal(validateBoard(missing).ok, false);
+});
+
+test('an old-format Board (Cards without a Description) is upgraded, not rejected', () => {
+  const old = {
+    nextId: 3,
+    cards: {
+      'KAN-1': { title: 'Old', epic: 'Core', priority: 'High' },
+      'KAN-2': { title: 'Older', epic: '', priority: 'Low' },
+    },
+    columns: { ...emptyBoard().columns, Backlog: ['KAN-1'], Done: ['KAN-2'] },
+  };
+  const snapshot = structuredClone(old);
+  assert.equal(validateBoard(old).ok, false);
+  const upgraded = upgradeBoard(old);
+  assert.deepEqual(validateBoard(upgraded), { ok: true });
+  assert.equal(upgraded.cards['KAN-1'].description, '');
+  assert.deepEqual(upgraded.columns, old.columns);
+  assert.deepEqual(old, snapshot);
 });
