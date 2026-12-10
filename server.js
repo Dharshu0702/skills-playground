@@ -88,6 +88,12 @@ async function serveStatic(urlPath, res) {
   }
 }
 
+// The port to listen on: PORT if it is a valid port number, otherwise 3000.
+export function resolvePort(env = process.env) {
+  const port = Number(env.PORT);
+  return Number.isInteger(port) && port > 0 && port < 65536 ? port : 3000;
+}
+
 export async function startServer({ dataFile = DEFAULT_DATA_FILE, port = 3000 } = {}) {
   // Refuse to start on a corrupt file rather than risk overwriting it later.
   await loadBoard(dataFile);
@@ -129,9 +135,11 @@ export async function startServer({ dataFile = DEFAULT_DATA_FILE, port = 3000 } 
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT) || 3000;
   try {
-    const { port: actual } = await startServer({ port });
+    const { port: actual } = await startServer({
+      port: resolvePort(),
+      dataFile: process.env.DATA_FILE || DEFAULT_DATA_FILE,
+    });
     console.log(`Kanban board running at http://localhost:${actual}`);
   } catch (err) {
     console.error(`Cannot start: ${err.message}`);

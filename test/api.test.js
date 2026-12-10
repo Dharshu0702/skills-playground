@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../server.js';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { startServer, resolvePort } from '../server.js';
 import { emptyBoard, createCard, moveCard } from '../public/board.js';
 
 let dir;
@@ -207,4 +210,50 @@ test('a Description survives a server restart', async () => {
   await running.close();
   base = await boot();
   assert.deepEqual(await (await fetch(`${base}/api/board`)).json(), board);
+});
+
+test('resolvePort uses PORT when it is a valid port and falls back to 3000 otherwise', () => {
+  assert.equal(resolvePort({}), 3000);
+  assert.equal(resolvePort({ PORT: '8080' }), 8080);
+  for (const bad of ['', 'abc', '0', '-1', '70000', '80.5']) assert.equal(resolvePort({ PORT: bad }), 3000);
+});
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+test('`node server.js` listens on the port named by PORT and saves to DATA_FILE', async () => {
+  const port = await freePort();
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))], {
+    env: { ...process.env, PORT: String(port), DATA_FILE: file },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  try {
+    let out = '';
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`server did not start; output: ${out}`)), 5000);
+      child.once('exit', (code) => reject(new Error(`server exited with ${code}; output: ${out}`)));
+      for (const stream of [child.stdout, child.stderr]) {
+        stream.on('data', (chunk) => {
+          out += chunk;
+          if (out.includes(`localhost:${port}`)) { clearTimeout(timer); resolve(); }
+        });
+      }
+    });
+    const base = `http://127.0.0.1:${port}`;
+    assert.deepEqual(await (await fetch(`${base}/api/board`)).json(), emptyBoard());
+    const { board } = createCard(emptyBoard(), { title: 'Via the CLI' });
+    assert.equal((await put(base, board)).status, 200);
+    assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), board);
+  } finally {
+    child.removeAllListeners('exit');
+    child.kill();
+  }
 });

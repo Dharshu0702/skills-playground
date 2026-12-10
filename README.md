@@ -17,6 +17,8 @@ PORT=8080 npm start          # macOS, Linux, Git Bash
 $env:PORT = 8080; npm start  # PowerShell
 ```
 
+To keep the Board somewhere else, set `DATA_FILE` to the file's path (the folder is created on first save). If `PORT` is missing or not a valid port number, the default 3000 is used.
+
 Run the tests with `npm test`.
 
 ## Where your data lives
