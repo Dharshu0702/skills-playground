@@ -1,6 +1,6 @@
 // Zero-dependency server: serves the page and owns data/board.json.
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emptyBoard, validateBoard } from './public/board.js';
@@ -15,20 +15,43 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
 };
 
+// Read and validate the saved Board. A missing file is a fresh, empty Board;
+// anything else wrong with the file throws an error that names the file and
+// the problem. Never writes: a corrupt file is left exactly as it is.
 async function loadBoard(dataFile) {
   let text;
   try {
     text = await readFile(dataFile, 'utf8');
   } catch (err) {
     if (err.code === 'ENOENT') return emptyBoard();
-    throw err;
+    throw new Error(`Cannot read ${dataFile}: ${err.message}`);
   }
-  return JSON.parse(text);
+  let board;
+  try {
+    board = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`${dataFile} is not valid JSON: ${err.message}`);
+  }
+  const checked = validateBoard(board);
+  if (!checked.ok) throw new Error(`${dataFile} is not a valid Board: ${checked.error}`);
+  return board;
 }
 
+let saveCounter = 0;
+
+// Write to a temporary file in the same directory, then rename it over the
+// real file. The rename is atomic, so a crash leaves the old Board or the new
+// one, never half of one.
 async function saveBoard(dataFile, board) {
   await mkdir(dirname(dataFile), { recursive: true });
-  await writeFile(dataFile, JSON.stringify(board, null, 2) + '\n');
+  const tmp = `${dataFile}.${process.pid}.${saveCounter++}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(board, null, 2) + '\n');
+    await rename(tmp, dataFile);
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
 }
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
@@ -63,7 +86,9 @@ async function serveStatic(urlPath, res) {
   }
 }
 
-export function startServer({ dataFile = DEFAULT_DATA_FILE, port = 3000 } = {}) {
+export async function startServer({ dataFile = DEFAULT_DATA_FILE, port = 3000 } = {}) {
+  // Refuse to start on a corrupt file rather than risk overwriting it later.
+  await loadBoard(dataFile);
   const server = createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
     try {
@@ -103,6 +128,11 @@ export function startServer({ dataFile = DEFAULT_DATA_FILE, port = 3000 } = {}) 
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000;
-  const { port: actual } = await startServer({ port });
-  console.log(`Kanban board running at http://localhost:${actual}`);
+  try {
+    const { port: actual } = await startServer({ port });
+    console.log(`Kanban board running at http://localhost:${actual}`);
+  } catch (err) {
+    console.error(`Cannot start: ${err.message}`);
+    process.exit(1);
+  }
 }

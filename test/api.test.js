@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../server.js';
@@ -140,4 +140,45 @@ test('scripts and styles are served as their real text, with the right content t
   const css = await fetch(`${base}/style.css`);
   assert.match(css.headers.get('content-type'), /^text\/css/);
   assert.match(await css.text(), /\.column\b/);
+});
+
+test('a file that is not valid JSON stops startup with an error naming the file, and is left untouched', async () => {
+  const garbage = '{"nextId": 3, "cards": ';
+  await writeFile(file, garbage);
+  await assert.rejects(boot(), (err) => err.message.includes(file) && /not valid JSON/.test(err.message));
+  assert.equal(await readFile(file, 'utf8'), garbage);
+});
+
+test('a file that parses but is not a valid Board stops startup naming the file and the problem, and is left untouched', async () => {
+  const { board } = createCard(emptyBoard(), { title: 'Broken' });
+  board.columns.Done = ['KAN-1'];
+  const text = JSON.stringify(board);
+  await writeFile(file, text);
+  await assert.rejects(boot(), (err) => err.message.includes(file) && /multiple columns/.test(err.message));
+  assert.equal(await readFile(file, 'utf8'), text);
+});
+
+test('saving leaves no temporary files behind, and the file is always a complete Board', async () => {
+  const base = await boot();
+  let board = emptyBoard();
+  for (let i = 1; i <= 5; i++) board = createCard(board, { title: `Card ${i}` }).board;
+  await Promise.all([put(base, board), put(base, board), put(base, board)]);
+  assert.deepEqual(await readdir(dir), ['board.json']);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), board);
+});
+
+test('a failed save returns 500 and leaves the stored Board as it was', async () => {
+  const base = await boot();
+  const { board: good } = createCard(emptyBoard(), { title: 'Keep me' });
+  await put(base, good);
+  const before = await readFile(file, 'utf8');
+  // Make the rename fail: a directory already sits where the temp file's target must go.
+  await rm(file);
+  await mkdir(file);
+  const res = await put(base, good);
+  assert.equal(res.status, 500);
+  assert.deepEqual((await readdir(dir)).sort(), ['board.json']);
+  await rm(file, { recursive: true });
+  await writeFile(file, before);
+  assert.deepEqual(await (await fetch(`${base}/api/board`)).json(), good);
 });
